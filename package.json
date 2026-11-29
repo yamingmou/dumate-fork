@@ -1,0 +1,40 @@
+{
+  "name": "dumate-fork",
+  "version": "0.1.0",
+  "description": "给百度搭子（DuMate）补上「任务分支」——调产品自己的接口，不改客户端本体",
+  "type": "module",
+  "bin": {
+    "dumate-fork": "bin/dumate-fork.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "SKILL.md",
+    "docs"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "author": "yamingmou",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yamingmou/dumate-fork.git"
+  },
+  "homepage": "https://github.com/yamingmou/dumate-fork#readme",
+  "bugs": {
+    "url": "https://github.com/yamingmou/dumate-fork/issues"
+  },
+  "keywords": [
+    "dumate",
+    "baidu",
+    "qianfan",
+    "session-fork",
+    "branch",
+    "electron"
+  ],
+  "scripts": {
+    "check": "node scripts/check-sensitive.mjs",
+    "prepublishOnly": "node scripts/check-sensitive.mjs"
+  }
+}
