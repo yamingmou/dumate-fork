@@ -29,6 +29,30 @@ node bin/dumate-fork.mjs fork <会话id>
 
 > 排查过程记在 [docs/how-we-figured-out.md](./docs/how-we-figured-out.md)（只讲思路和现象，不涉及产品的内部实现）。
 
+## 它是从哪里来的
+
+2026 年 11 月 29 日，北京亦庄，**OPC 超级派暨 iCAN 2026 全国总决赛**。我在其中的 **OPC 开放麦（Open Show）** 做了一段分享。
+
+活动由北京经济技术开发区（北京亦庄）举办，主题「AI 派生万物」。
+北京市政府门户网站有报道：[OPC 超级派暨 iCAN2026 全国总决赛在北人亦创国际会展中心举办](https://www.beijing.gov.cn/ywdt/gzdt/202612/t20261201_4961942.html)。
+
+分享结束后，有位观众过来问：「我日常用百度搭子，想给会话打个分支，找不到入口，能做吗？」
+
+于是就有了这个项目。
+
+<p align="center">
+  <img src="./docs/assets/opc-openmic-stage.jpg" width="300" alt="OPC 开放麦 · 分享现场">
+  <img src="./docs/assets/opc-openmic-audience.jpg" width="300" alt="OPC 开放麦 · 台下">
+</p>
+
+**这是这个仓库存在的唯一原因** —— 不是我想研究这个客户端，是那天有人站在台下问了一句。
+
+我上一个同类项目是 [qw-edit](https://github.com/yamingmou/qw-edit)（千问办公的编辑撤回/重新生成）。那个最后被官方原生实现，归档了。这次是同一套判断方法，换了个客户端。
+
+> **和 [session-fork-core](https://github.com/yamingmou/session-fork-core) 的关系**
+> 那个是长期维护的通用引擎，用「存储级复制」支持 6 个产品。
+> **本项目独立**：搭子内部有 fork 接口，所以这里走「调它自己的接口」，形态天然原生。两者不共享代码，也不做适配器。
+
 ## 怎么装
 
 > **先分清一件事**：这个工具**操作的对象只有一个 —— 百度搭子**。
