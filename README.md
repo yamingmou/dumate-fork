@@ -5,7 +5,7 @@
 搭子内部本来就有这个能力，只是当前账号类型不给入口。这个工具调它自己的接口，把分支做出来。
 
 ```bash
-node bin/dumate-fork.mjs fork <会话id>
+./bin/dumate-fork fork <会话id>
 ```
 
 刷新搭子侧边栏，分支就出现在会话列表里。原会话一个字不动。
@@ -55,136 +55,42 @@ node bin/dumate-fork.mjs fork <会话id>
 
 ## 怎么装
 
-> **先分清一件事**：这个工具**操作的对象只有一个 —— 百度搭子**。
-> 它本身是个普通的 Node 脚本，和你的 AI 助手是两回事：助手只是替你把命令跑了，
-> 真正被读写的、被分叉的，始终是搭子里的会话。
-> 所以：**助手用哪个都行，但机器上必须装着并登录着百度搭子。**
+这个工具**操作的对象只有一个 —— 百度搭子**。你的助手只是替你把命令跑了。
 
-**你不用敲命令。** 把这个仓库的地址丢给你的 agent，说一句：
-
-> 帮我装一下这个：https://github.com/yamingmou/dumate-fork
-> 装好之后，以后我说「给这个会话打个分支」，你就用它。
-
-agent 会自己 clone、检查环境、跑通自检。**装完你只需要记住一句话。**
-
-### ⚠️ 装完还要装「技能」这一步
-
-**「能跑」不等于「装上了」。**
-
-`doctor` 通过只说明工具能用，但新会话的 agent **不会自动知道有这个工具** —— 除非你把 `SKILL.md` 放进它的技能目录。
-
-一句话让 agent 做：
-
-> 跑 `node dumate-fork.mjs install`，把它装进技能目录。
-
-或者你自己指定位置：
-
-```bash
-node dumate-fork.mjs install                    # 自动探测已知技能目录
-node dumate-fork.mjs install --to <技能目录>     # 指定位置
-node dumate-fork.mjs uninstall                  # 卸载
-```
-
-它会探测 `~/.workbuddy/skills`、`~/.claude/skills`、`~/.codex/skills` 等常见位置，把 `SKILL.md` + 自包含的 `dumate-fork.mjs` 一起放进去。
-
-**装完之后开一个新会话。** 当前会话里 agent 不会重新加载技能列表。
-
-> 如果你就是想手动跑命令，不装技能也行 —— 那样只是少了「新会话自动识别」这一层。
-
-### 如果你想更快：单文件
-
-整个工具就是一个 `.mjs` 文件，零依赖。不用 clone，下载一个文件就能跑：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/yamingmou/dumate-fork/main/dist/dumate-fork.mjs -o dumate-fork.mjs
-node dumate-fork.mjs doctor
-```
-
-Windows PowerShell：
-
-```powershell
-curl.exe -fsSL https://raw.githubusercontent.com/yamingmou/dumate-fork/main/dist/dumate-fork.mjs -o dumate-fork.mjs
-node dumate-fork.mjs doctor
-```
-
-两种方式功能完全一样。完整 clone 约 700K（压缩包约 150K）。
-
-### `git clone` 失败怎么办
-
-有人的网络会拦 `github.com` 的 git 协议（报 `CONNECT tunnel failed` / `502`）。三种绕法，任选：
-
-```bash
-# 1. 用归档包（推荐，走 codeload 域，通常不被拦）
-curl -fL https://codeload.github.com/yamingmou/dumate-fork/tar.gz/refs/heads/main -o df.tar.gz
-tar -xzf df.tar.gz && cd dumate-fork-main
-
-# 2. 换 SSH
-git clone git@github.com:yamingmou/dumate-fork.git
-
-# 3. 干脆不要仓库 —— 只下那一个文件（见上一节）
-```
-
-> ⚠️ 用归档包解出来的目录**没有 git 历史**，将来 `git pull` 会失败。只是能用，不是完整克隆。
-
-### 三种扔给 agent 的方式（任选）
-
-| 方式 | 怎么做 |
-|---|---|
-| **给仓库地址** | 直接把 `https://github.com/yamingmou/dumate-fork` 发过去，说「装这个」 |
-| **给压缩包** | 下载 zip 拖进对话框，说「装这个」 |
-| **给这段话** | 复制下面整段，粘给 agent |
+**不用敲命令，也不用装 Node。** 把仓库地址丢给助手，说一句「装这个」：
 
 ```
-请帮我安装 dumate-fork（给百度搭子补任务分支的工具）：
-https://github.com/yamingmou/dumate-fork
-
-要求：
-1. clone 到本地任意目录，记住这个目录的绝对路径
-2. 确认 Node.js ≥ 18（没有就帮我装）
-3. 在该目录下跑 `node bin/dumate-fork.mjs doctor` 自检，把结果告诉我
-4. 自检失败就按报错提示我操作（最常见是「先在搭子里发一条消息」再重试）
-5. 装好后读一遍仓库里的 SKILL.md，以后我说「给这个会话打个分支」你就照它做
-
-注意：以后执行时用绝对路径，别假定当前目录。
+帮我装一下：https://github.com/yamingmou/dumate-fork
 ```
+
+装完开个新会话，就能用了。
+
+### 用什么运行
+
+搭子自己带运行环境（Electron 内置 Node），所以**机器上有搭子就够了**，
+不用额外装 Node.js。
+
+- **默认**：用搭子自带的运行时执行，零安装
+- **可选**：如果你本来就有 Node ≥ 18，用 `node` 跑也一样
+
+### 前置条件
+
+- **百度搭子已登录，且发过至少一条消息**（工具要从日志里读凭据）
+- macOS / Windows / Linux 都可以（macOS 已实测，另两个待你反馈）
 
 ### 装好之后怎么用
 
-**用一句话就够了：**
+**开一个新会话**，说一句：
 
 > **「给这个会话打个分支」**
 
-agent 会自己去列会话、找断点、调接口。你只需要刷新一下搭子的侧边栏，分支就在那儿了。
+助手会自己列会话、找断点、调接口。刷新搭子侧边栏，分支就在那儿。
 
 想指定从哪切开：
 
 > 「从这个会话的『下一步你可以选』那条消息打个分支」
 
-**如果 agent 说找不到会话**，让它先跑一次 `doctor`——通常是搭子启动后还没发过消息（日志里还没有 key）。
-
-### 前置条件
-
-- **Node.js ≥ 18**（`fetch` 是 18 才有的）
-- **百度搭子已登录，且发过至少一条消息** —— 工具要从日志里读凭据
-- macOS / Windows / Linux 都可以（macOS 已实测，另两个待你反馈）
-
-### 第一次为什么慢
-
-说清楚，免得你以为工具本身有问题：
-
-| 环节 | 耗时 | 能不能省 |
-|---|---|---|
-| 下载代码 | 1–5 秒（约 700K） | 已经很快 |
-| 解压 / 安装依赖 | **0 秒**（零依赖） | — |
-| 跑自检 | 0.1 秒 | — |
-| **装 Node.js** | **3–10 分钟**（视网络） | ⚠️ **不能**。Windows 上要下载安装包、走向导、重开终端 |
-| **agent 摸索环境** | 1–5 分钟 | ✅ 已优化：`doctor` 现在**一次列全所有前置条件**，不用试错 |
-
-**真正的大头是装 Node.js。** 如果你机器上已经有 Node ≥ 18（`node -v` 能出版本号），整个安装通常十几秒。
-
-如果已经装了 Node 却还是慢，多半是 agent 在反复试 —— 让它先跑 `node dumate-fork.mjs doctor`，输出会直接告诉它缺什么。
-
----
+> 为什么要开新会话：当前会话里助手还没加载到刚装的能力。
 
 ## 如果你要用命令行
 
@@ -194,16 +100,23 @@ agent 会自己去列会话、找断点、调接口。你只需要刷新一下�
 git clone https://github.com/yamingmou/dumate-fork.git
 cd dumate-fork
 
-node bin/dumate-fork.mjs doctor          # 自检
-node bin/dumate-fork.mjs list            # 看有哪些会话
-node bin/dumate-fork.mjs messages <id>   # 看消息（拿到消息 id）
-node bin/dumate-fork.mjs fork <id>       # 分叉
+./bin/dumate-fork doctor          # 自检
+./bin/dumate-fork list            # 看有哪些会话
+./bin/dumate-fork messages <id>   # 看消息（拿到消息 id）
+./bin/dumate-fork fork <id>       # 分叉
+```
+
+`./bin/dumate-fork` 是个启动器：它会自己找搭子自带的运行环境，
+**不需要你装 Node**。搭子装在非常规位置时，用环境变量指定：
+
+```bash
+DUMATE_BIN="/你的路径/DuMate" ./bin/dumate-fork doctor
 ```
 
 ### 实际输出
 
 ```bash
-$ node bin/dumate-fork.mjs doctor
+$ ./bin/dumate-fork doctor
 DuMate 运行时
   workspace   ws_0000000000ff
   port        <port>
@@ -221,7 +134,7 @@ DuMate 运行时
 ```
 
 ```bash
-$ node bin/dumate-fork.mjs list
+$ ./bin/dumate-fork list
 共 6 个会话
 
   ses_a1b2c3…E0001  本地  季度数据分析
@@ -230,7 +143,7 @@ $ node bin/dumate-fork.mjs list
 ```
 
 ```bash
-$ node bin/dumate-fork.mjs fork ses_a1b2c3d4e5f6a7b8EXAMPLE0001 \
+$ ./bin/dumate-fork fork ses_a1b2c3d4e5f6a7b8EXAMPLE0001 \
     --msg msg_f1e2d3c4b5a69788EXAMPLE00b
 
 准备分叉

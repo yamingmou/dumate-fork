@@ -9,7 +9,7 @@
  *   curl -fsSL https://raw.githubusercontent.com/yamingmou/dumate-fork/main/dist/dumate-fork.mjs -o dumate-fork.mjs
  *   node dumate-fork.mjs doctor
  */
-const __VERSION__ = '0.4.1';
+const __VERSION__ = '0.5.0';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -750,10 +750,27 @@ async function cmdInstall(opts) {
   }
 
   // ── 执行 ──
+  // 启动器也要一起装：它负责找到搭子自带的运行环境，
+  // 这样用户不用另外装 Node。
+  const launcherSrc = path.join(here, 'bin', 'dumate-fork');
+
   for (const dest of plan) {
     fs.mkdirSync(dest, { recursive: true });
     fs.copyFileSync(skillSrc, path.join(dest, 'SKILL.md'));
     fs.copyFileSync(distSrc, path.join(dest, 'dumate-fork.mjs'));
+
+    let launcherPath = null;
+    if (fs.existsSync(launcherSrc)) {
+      launcherPath = path.join(dest, 'dumate-fork');
+      fs.copyFileSync(launcherSrc, launcherPath);
+      try {
+        fs.chmodSync(launcherPath, 0o755);
+      } catch {}
+    }
+
+    const entryShown = launcherPath
+      ? '"' + launcherPath.replace(/\\/g, '/') + '"'
+      : 'node "' + path.join(dest, 'dumate-fork.mjs').replace(/\\/g, '/') + '"';
 
     const readme = [
       '# dumate-fork（已安装）',
@@ -763,8 +780,10 @@ async function cmdInstall(opts) {
       '入口：',
       '',
       '```',
-      'node "' + path.join(dest, 'dumate-fork.mjs').replace(/\\/g, '/') + '" doctor',
+      entryShown + ' doctor',
       '```',
+      '',
+      '这个启动器会用搭子自带的运行环境执行，不需要另外装 Node。',
       '',
       '第一次用之前先跑一次自检。',
       '',
@@ -776,10 +795,12 @@ async function cmdInstall(opts) {
 
   console.log();
   console.log(C.bold('验证'));
-  console.log(
-    '  ' +
-      C.cyan(`node "${path.join(plan[0], 'dumate-fork.mjs')}" doctor`)
-  );
+  const firstDest = plan[0];
+  const firstLauncher = path.join(firstDest, 'dumate-fork');
+  const firstEntry = fs.existsSync(firstLauncher)
+    ? '"' + firstLauncher.replace(/\\/g, '/') + '"'
+    : 'node "' + path.join(firstDest, 'dumate-fork.mjs').replace(/\\/g, '/') + '"';
+  console.log('  ' + C.cyan(firstEntry + ' doctor'));
   console.log();
   console.log(C.dim('要开一个新会话才生效（当前会话不会重新加载技能列表）。'));
   if (plan.length > 1) {

@@ -1,10 +1,10 @@
 {
   "name": "dumate-fork",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "给百度搭子（DuMate）补上「任务分支」——调产品自己的接口，不改客户端本体",
   "type": "module",
   "bin": {
-    "dumate-fork": "bin/dumate-fork.mjs"
+    "dumate-fork": "bin/dumate-fork"
   },
   "files": [
     "bin",

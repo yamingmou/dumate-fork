@@ -26,13 +26,16 @@ agent_created: true
 
 用户装了 skill 之后，通常只会说一句「**给这个会话打个分支**」。你要自己完成下面四步，**不要让用户敲命令**。
 
-> ⚠️ **先把 `<入口>` 换成实际路径**：本文件同目录下的 `dumate-fork.mjs`
-> （装了技能就是 `<技能目录>/dumate-fork/dumate-fork.mjs`）。用 `ls` 确认存在，见附录 A。
+> ⚠️ **先把 `<入口>` 换成实际路径**：本文件同目录下的 `dumate-fork`
+> （装了技能就是 `<技能目录>/dumate-fork/dumate-fork`）。用 `ls` 确认存在，见附录 A。
+>
+> 这个启动器会自己找搭子自带的运行环境，**不需要用户另外装 Node**。
+> 只有在它报错找不到运行时，才退回系统 `node`，或用 `DUMATE_BIN` 指定搭子位置。
 
-1. **确认环境** → 跑 `node <入口> doctor`
+1. **确认环境** → 跑 `<入口> doctor`
    - 成功（打印一行「一切正常」+ 会话数）→ 进第 2 步
    - 失败 → 按 §2 的报错表处理，最常见是「让用户先在搭子里发一条消息」
-2. **定位会话** → `node <入口> list`
+2. **定位会话** → `<入口> list`
    - 用户说了名字 → 按标题匹配，**匹配到多条就把候选列给用户选，不要自己猜**
    - 用户说「这个会话 / 当前会话」→ 按标题或最近更新判断，**不确定就问**
 3. **定位断点**
@@ -40,7 +43,7 @@ agent_created: true
    - 用户说了「从 xxx 那条」→ `messages <id>` 找对应消息
    - ⚠️ **拆分点必须是已经跑完的回复**。用户消息本身不算「结束」，
      拿它当拆分点会被产品拒绝。别自己挑，交给默认最稳。
-4. **执行** → `node <入口> fork <id> [--msg <mid>]`
+4. **执行** → `<入口> fork <id> [--msg <mid>]`
    - 成功 → 告诉用户「刷新侧边栏就能看到」，并说明分支顶部可回跳原会话
    - 失败 → **如实说失败和原因，不要假装成功**
 
@@ -78,7 +81,7 @@ agent_created: true
 ## 2 · 自检细节
 
 ```bash
-node dumate-fork.mjs doctor
+dumate-fork doctor
 ```
 
 正常输出：
@@ -107,7 +110,7 @@ DuMate 运行时
 ## 3 · 找会话与消息
 
 ```bash
-node dumate-fork.mjs list
+dumate-fork list
 ```
 
 ```
@@ -120,7 +123,7 @@ node dumate-fork.mjs list
 拿到会话 id 后看消息：
 
 ```bash
-node dumate-fork.mjs messages ses_a1b2c3d4e5f6a7b8EXAMPLE0001
+dumate-fork messages ses_a1b2c3d4e5f6a7b8EXAMPLE0001
 ```
 
 ```
@@ -144,19 +147,19 @@ AI  msg_f1e2d3…E000c  2026-12-01 11:21:42
 **从最后一条用户消息分**（最常用）：
 
 ```bash
-node dumate-fork.mjs fork ses_a1b2c3d4e5f6a7b8EXAMPLE0001
+dumate-fork fork ses_a1b2c3d4e5f6a7b8EXAMPLE0001
 ```
 
 **从指定消息分**（想更早分岔）：
 
 ```bash
-node dumate-fork.mjs fork ses_a1b2c3d4e5f6a7b8EXAMPLE0001 --msg msg_f1e2d3c4b5a69788EXAMPLE00b
+dumate-fork fork ses_a1b2c3d4e5f6a7b8EXAMPLE0001 --msg msg_f1e2d3c4b5a69788EXAMPLE00b
 ```
 
 **只看计划不写入**：
 
 ```bash
-node dumate-fork.mjs fork <会话id> --msg <消息id> --dry-run
+dumate-fork fork <会话id> --msg <消息id> --dry-run
 ```
 
 成功输出：
@@ -254,14 +257,18 @@ node dumate-fork.mjs fork <会话id> --msg <消息id> --dry-run
 
 ## 附录 A · 入口在哪
 
-本文件所在目录里就有一个 `dumate-fork.mjs`，**那就是入口**，不要去找仓库：
+本文件所在目录里有一个可执行的 `dumate-fork`，**那就是入口**：
+
+```bash
+<本文件所在目录>/dumate-fork doctor
+```
+
+先 `ls` 确认它在。若没有，退回同目录的 `dumate-fork.mjs`
+（需要系统里有 `node`）：
 
 ```bash
 node <本文件所在目录>/dumate-fork.mjs doctor
 ```
-
-先用 `ls` 确认同目录下确有 `dumate-fork.mjs`。若没有（说明只复制了 SKILL.md），
-去问用户仓库在哪，用 `<仓库>/bin/dumate-fork.mjs`。
 
 **本文示例写 `dumate-fork.mjs`，执行时一律换成上面的实际绝对路径。**
 
@@ -280,9 +287,11 @@ node <本文件所在目录>/dumate-fork.mjs doctor
       curl -fL https://codeload.github.com/yamingmou/dumate-fork/tar.gz/refs/heads/main -o df.tar.gz && tar -xzf df.tar.gz
       （归档包没有 git 历史，只是能用，要告知用户）
 
-2. 检查 Node.js
-   node -v   → 需要 ≥ 18（fetch 是 18 起有的）
-   ── 低于 18 就帮用户装，这是唯一一个大步骤
+2. 确认运行环境（通常不用做任何事）
+   搭子自带运行环境，优先用它的。只有下面两种情况才需要处理：
+   · 搭子不在默认位置 → 用 DUMATE_BIN=<路径> 指定
+   · 搭子也没有、系统也没有 node（≥18）→ 才需要装 Node
+   别一上来就让用户装 Node，那是最后手段
 
 3. 自检
    node <仓库>/bin/dumate-fork.mjs doctor

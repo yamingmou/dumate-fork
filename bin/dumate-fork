@@ -1,0 +1,82 @@
+#!/bin/sh
+# dumate-fork 启动器（macOS / Linux）
+#
+# 优先用搭子自带的运行时执行 —— 用户不需要另外装 Node。
+# 找不到搭子再退回系统的 node。
+#
+# 用法：
+#   ./dumate-fork doctor
+#   ./dumate-fork list
+#   ./dumate-fork fork <会话id>
+
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ENTRY="$DIR/dumate-fork.mjs"
+
+if [ ! -f "$ENTRY" ]; then
+  echo "✗ 找不到 $ENTRY" >&2
+  exit 1
+fi
+
+# ── 1. 找搭子的执行文件 ──
+find_app() {
+  # 显式指定优先
+  if [ -n "$DUMATE_BIN" ] && [ -x "$DUMATE_BIN" ]; then
+    echo "$DUMATE_BIN"; return 0
+  fi
+
+  if [ "$(uname -s)" = "Darwin" ]; then
+    for p in \
+      "/Applications/DuMate.app/Contents/MacOS/DuMate" \
+      "$HOME/Applications/DuMate.app/Contents/MacOS/DuMate"
+    do
+      [ -x "$p" ] && { echo "$p"; return 0; }
+    done
+  else
+    for p in \
+      "/opt/DuMate/dumate" \
+      "/usr/lib/dumate/dumate" \
+      "$HOME/.local/share/dumate/dumate"
+    do
+      [ -x "$p" ] && { echo "$p"; return 0; }
+    done
+    command -v dumate >/dev/null 2>&1 && { command -v dumate; return 0; }
+  fi
+  return 1
+}
+
+APP_BIN=$(find_app || true)
+
+# ── 2. 用搭子运行时执行 ──
+if [ -n "$APP_BIN" ]; then
+  # 不设这个变量，Electron 会启动整个应用而不是执行脚本。
+  # 它还会往 stderr 打一行无害告警，滤掉免得吓到用户。
+  # 用临时文件而非进程替换 —— /bin/sh 不支持后者。
+  __err=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/df-err.$$")
+  ELECTRON_RUN_AS_NODE=1 "$APP_BIN" "$ENTRY" "$@" 2>"$__err"
+  __rc=$?
+  if [ -s "$__err" ]; then
+    grep -v "ERROR:electron\|NODE_OPTIONs are not supported" "$__err" >&2 || true
+  fi
+  rm -f "$__err"
+  exit $__rc
+  exit $?
+fi
+
+# ── 3. 退回系统 node ──
+if command -v node >/dev/null 2>&1; then
+  exec node "$ENTRY" "$@"
+fi
+
+# ── 4. 都没有 ──
+cat >&2 <<'EOF'
+✗ 找不到可用的运行环境。
+
+两种解决办法，任选：
+
+  1) 装上百度搭子并登录一次（推荐）—— 它自带运行环境，不需要额外装 Node
+  2) 装 Node.js 18 或更高：https://nodejs.org/
+
+如果你把搭子装在了不常见的位置，可以用环境变量指定：
+  DUMATE_BIN="/你的路径/DuMate" ./dumate-fork doctor
+EOF
+exit 1
