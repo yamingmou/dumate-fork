@@ -599,7 +599,7 @@ const main = async () => {
       //   1) 构建时内联的常量（装到技能目录后没有 package.json，只能靠它）
       //   2) 仓库里的 package.json（开发态）
       //   3) dev
-      let v = null;
+      let v = typeof __VERSION__ !== 'undefined' ? __VERSION__ : null;
       if (!v) {
         try {
           v = JSON.parse(

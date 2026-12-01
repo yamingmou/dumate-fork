@@ -67,6 +67,10 @@ if (!/from\s*['"]\.\.?\/src\/client\.mjs['"]/.test(bin)) {
 bin = stripNodeImports(stripClientImport(stripLeadingHeader(bin)));
 src = stripNodeImports(stripExports(stripLeadingHeader(src)));
 
+const VERSION = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')
+).version;
+
 const header = `#!/usr/bin/env node
 /**
  * dumate-fork · 单文件版
@@ -82,6 +86,7 @@ const header = `#!/usr/bin/env node
 
 const out =
   header +
+  `const __VERSION__ = '${VERSION}';\n` +
   NODE_IMPORTS +
   '\n\n' +
   '// ═════ 以下来自 src/client.mjs ═════\n\n' +
