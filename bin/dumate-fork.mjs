@@ -402,6 +402,166 @@ async function cmdFork(sessionId, opts) {
  * 探测顺序：环境变量 → 已知约定 → 询问。
  * 不猜错位置，猜错等于没装。
  */
+function skillDirs() {
+  const home = os.homedir();
+  // 各运行环境的技能目录约定。存在哪个就用哪个。
+  // Windows 上 .claude 之类也在用户目录下，path.join 会正确处理分隔符。
+  const candidates = [
+    process.env.DUMATE_FORK_SKILL_DIR, // 用户或 agent 显式指定
+    // ↓ 搭子自己的技能目录：这才是本工具最该装的地方
+    ...findAccountDirs().map((d) => path.join(d, 'data', 'skills', 'user')),
+    path.join(home, '.workbuddy', 'skills'),
+    path.join(home, '.claude', 'skills'),
+    path.join(home, '.codex', 'skills'),
+    path.join(home, '.cursor', 'skills'),
+    path.join(home, '.config', 'agent-skills'),
+  ].filter(Boolean);
+
+  const found = [];
+  for (const c of candidates) {
+    if (!fs.existsSync(c)) continue;
+    // 去重（环境变量可能与某个约定重合）
+    const key = path.resolve(c);
+    if (!found.some((f) => path.resolve(f) === key)) found.push(c);
+  }
+  return found;
+}
+
+/** 目录可写吗（探测比事后报 EPERM 友好） */
+function isWritable(dir) {
+  try {
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function cmdInstall(opts) {
+  const here = path.resolve(HERE, '..');
+  const skillSrc = path.join(here, 'SKILL.md');
+  if (!fs.existsSync(skillSrc)) {
+    die(
+      `找不到 SKILL.md：${skillSrc}\n` +
+        '请在仓库根目录下运行，或用 --to <技能目录> 指定目标。'
+    );
+  }
+
+  // 入口必须是自包含的单文件版，否则装到别处会因为 import ../src 而断掉
+  const distSrc = path.join(here, 'dist', 'dumate-fork.mjs');
+  if (!fs.existsSync(distSrc)) {
+    die(
+      '缺少单文件版入口：dist/dumate-fork.mjs\n' +
+        '  先运行：node scripts/build-dist.mjs'
+    );
+  }
+  const entry = fs.readFileSync(distSrc, 'utf8');
+  if (/^import .* from ['"]\.\.\//m.test(entry)) {
+    die('dist 里仍有外部依赖，无法独立安装。请重新运行 node scripts/build-dist.mjs');
+  }
+
+  // 目标
+  let bases;
+  if (opts.to) {
+    bases = [path.resolve(String(opts.to))];
+  } else {
+    bases = skillDirs();
+  }
+
+  if (!bases.length) {
+    console.log(C.yellow('没探测到技能目录。'));
+    console.log();
+    console.log('用 --to 指定一个，例如：');
+    console.log('  ' + C.cyan('dumate-fork install --to "<技能目录>"'));
+    console.log();
+    console.log(C.dim('搭子自己的技能目录通常是：'));
+    console.log(
+      C.dim('  <账号目录>/data/skills/user')
+    );
+    process.exit(1);
+  }
+
+  // ── 先全部预检，避免装一半失败、留下误导性输出 ──
+  const plan = [];
+  const bad = [];
+  for (const base of bases) {
+    const dest = path.join(base, 'dumate-fork');
+    // 目标目录可能存在也可能不存在；判断「能不能建/能不能写」
+    const probe = fs.existsSync(dest) ? dest : base;
+    if (!fs.existsSync(probe)) {
+      bad.push({ dest, why: '父目录不存在' });
+      continue;
+    }
+    if (!isWritable(probe)) {
+      bad.push({ dest, why: '没有写权限' });
+      continue;
+    }
+    plan.push(dest);
+  }
+
+  if (bad.length) {
+    console.log(C.red('无法写入以下位置：'));
+    for (const b of bad) console.log(`  ${b.dest}  (${b.why})`);
+    console.log();
+    console.log('改用有权限的目录：');
+    console.log('  ' + C.cyan('dumate-fork install --to "<技能目录>"'));
+    process.exit(1);
+  }
+
+  // ── 执行 ──
+  for (const dest of plan) {
+    fs.mkdirSync(dest, { recursive: true });
+    fs.copyFileSync(skillSrc, path.join(dest, 'SKILL.md'));
+    fs.copyFileSync(distSrc, path.join(dest, 'dumate-fork.mjs'));
+
+    const readme = [
+      '# dumate-fork（已安装）',
+      '',
+      '技能定义见同目录 `SKILL.md`。',
+      '',
+      '入口：',
+      '',
+      '```',
+      'node "' + path.join(dest, 'dumate-fork.mjs').replace(/\\/g, '/') + '" doctor',
+      '```',
+      '',
+      '第一次用之前先跑一次自检。',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(dest, 'README.md'), readme, 'utf8');
+
+    console.log(C.green('✓ ') + dest);
+  }
+
+  console.log();
+  console.log(C.bold('验证'));
+  console.log(
+    '  ' +
+      C.cyan(`node "${path.join(plan[0], 'dumate-fork.mjs')}" doctor`)
+  );
+  console.log();
+  console.log(C.dim('要开一个新会话才生效（当前会话不会重新加载技能列表）。'));
+  if (plan.length > 1) {
+    console.log(
+      C.dim(`这次装到了 ${plan.length} 个位置；只想装一个就用 --to 指定。`)
+    );
+  }
+}
+
+async function cmdUninstall(opts) {
+  const bases = opts.to ? [path.resolve(String(opts.to))] : skillDirs();
+  let removed = 0;
+  for (const base of bases) {
+    const dest = path.join(base, 'dumate-fork');
+    if (!fs.existsSync(dest)) continue;
+    fs.rmSync(dest, { recursive: true, force: true });
+    console.log('已删除 ' + dest);
+    removed++;
+  }
+  if (!removed) console.log(C.yellow('没找到已安装的 dumate-fork。'));
+  else console.log(C.green('卸载完成。'));
+}
+
 const argv = process.argv.slice(2);
 const cmd = argv[0];
 const opts = {};
@@ -417,6 +577,10 @@ for (let i = 1; i < argv.length; i++) {
 
 const main = async () => {
   switch (cmd) {
+    case 'install':
+      return cmdInstall(opts);
+    case 'uninstall':
+      return cmdUninstall(opts);
     case 'doctor':
       return cmdDoctor();
     case 'list':
@@ -451,6 +615,9 @@ const main = async () => {
 ${C.bold('dumate-fork')} —— 给百度搭子（DuMate）补上「任务分支」
 
 ${C.bold('用法')}
+  dumate-fork install                装到本机技能目录（让新会话自动识别）
+  dumate-fork install --to <目录>     装到指定目录
+  dumate-fork uninstall              卸载
   dumate-fork doctor                 自检：能否连上产品
   dumate-fork list                   列出所有会话
   dumate-fork messages <会话id>      看某会话的消息（含消息 id）

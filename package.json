@@ -1,6 +1,6 @@
 {
   "name": "dumate-fork",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "给百度搭子（DuMate）补上「任务分支」——调产品自己的接口，不改客户端本体",
   "type": "module",
   "bin": {

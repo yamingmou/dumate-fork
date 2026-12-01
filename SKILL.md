@@ -266,3 +266,40 @@ node <本文件所在目录>/dumate-fork.mjs doctor
 **本文示例写 `dumate-fork.mjs`，执行时一律换成上面的实际绝对路径。**
 
 ---
+
+## 附录 B · 怎么装（用户第一次用）
+
+用户通常只丢一个仓库地址过来。做完这五步，**不要让他敲命令**：
+
+```
+1. 取回仓库
+   git clone https://github.com/yamingmou/dumate-fork.git
+   ── clone 失败（代理拦 git 协议，报 502 / CONNECT tunnel failed）就换：
+      curl -fL https://raw.githubusercontent.com/yamingmou/dumate-fork/main/dist/dumate-fork.mjs -o dumate-fork.mjs
+      或者用归档包：
+      curl -fL https://codeload.github.com/yamingmou/dumate-fork/tar.gz/refs/heads/main -o df.tar.gz && tar -xzf df.tar.gz
+      （归档包没有 git 历史，只是能用，要告知用户）
+
+2. 检查 Node.js
+   node -v   → 需要 ≥ 18（fetch 是 18 起有的）
+   ── 低于 18 就帮用户装，这是唯一一个大步骤
+
+3. 自检
+   node <仓库>/bin/dumate-fork.mjs doctor
+   ── 输出四项预检（Node / 数据目录 / 账号 / 日志）+ 运行时。
+      有 ✗ 按提示修，最常见是「搭子启动后没发过消息」
+
+4. 装进技能目录
+   node <仓库>/bin/dumate-fork.mjs install
+   ── 探测顺序：搭子自己的技能目录优先（<账号>/data/skills/user），
+      其次 ~/.workbuddy/skills、~/.claude/skills 等。
+      会先检查写权限，不可写就整体报错，不会装一半。
+      探测不到就 --to <目录>，**问用户要哪个，不要猜**
+   ── 装到多个位置时会有提示；只想装一个就用 --to 指定
+
+5. 告诉用户两件事
+   · 装到了哪个目录
+   · 要开一个新会话才生效（当前会话不会重新加载技能列表）
+```
+
+装完之后本文件会被复制到技能目录，那时入口是 `<技能目录>/dumate-fork/dumate-fork.mjs`。
