@@ -286,11 +286,37 @@ async function cmdFork(sessionId, opts) {
 
   let cutoff = opts.msg;
   if (!cutoff) {
+    // 默认取「最后一条已结束的消息」。
+    //
+    // 产品要求 cutoff 必须是一个已经跑完的回合（消息带结束时间），
+    // 否则会拒绝并提示「所选消息尚未结束」。
+    // 注意：用户消息本身不带结束时间，所以不能拿它当 cutoff —— 这是踩过的坑。
     const msgs = await listMessages(rt, sessionId, 200);
-    const users = msgs.filter((r) => (r.info ?? r).role === 'user');
-    if (!users.length) die('这个会话没有用户消息，无法分叉');
-    cutoff = (users[users.length - 1].info ?? users[users.length - 1]).id;
-    console.log(C.dim(`未指定 --msg，默认用最后一条用户消息：${short(cutoff)}`));
+    const ended = msgs.filter((r) => (r.info ?? r).time?.completed);
+    if (!ended.length) {
+      die(
+        '这个会话里还没有已结束的回合，无法分叉。\n' +
+          '  · 先在搭子里把这个会话聊出一轮完整回复，再试\n' +
+          '  · 或用 messages <id> 看哪条消息已经结束，用 --msg 指定'
+      );
+    }
+    const last = ended[ended.length - 1];
+    cutoff = (last.info ?? last).id;
+    const lrole = (last.info ?? last).role;
+    console.log(C.dim(`未指定 --msg，默认用最后一条已结束消息（${lrole}）：${short(cutoff)}`));
+  }
+
+  // 显式指定的 cutoff 也要校验，免得让产品白拒一次
+  if (opts.msg) {
+    const msgs = await listMessages(rt, sessionId, 200);
+    const hit = msgs.find((r) => (r.info ?? r).id === opts.msg);
+    if (hit && !(hit.info ?? hit).time?.completed) {
+      die(
+        '这条消息还没结束，不能作为分叉点。\n' +
+          `  ${short(opts.msg)}  role=${(hit.info ?? hit).role}\n` +
+          '用 messages <id> 看哪条已经结束（带结束时间的），或省略 --msg 用默认。'
+      );
+    }
   }
 
   console.log(C.bold('准备分叉'));
@@ -404,9 +430,22 @@ const main = async () => {
       if (!positional[0]) die('用法：dumate-fork fork <sessionId> [--msg <messageId>]');
       return cmdFork(positional[0], opts);
     case '--version':
-    case '-v':
-      console.log('dumate-fork 0.2.1');
+    case '-v': {
+      // 版本来源优先级：
+      //   1) 构建时内联的常量（装到技能目录后没有 package.json，只能靠它）
+      //   2) 仓库里的 package.json（开发态）
+      //   3) dev
+      let v = null;
+      if (!v) {
+        try {
+          v = JSON.parse(
+            fs.readFileSync(path.resolve(HERE, '..', 'package.json'), 'utf8')
+          ).version;
+        } catch {}
+      }
+      console.log('dumate-fork ' + (v || 'dev'));
       return;
+    }
     default:
       console.log(`
 ${C.bold('dumate-fork')} —— 给百度搭子（DuMate）补上「任务分支」

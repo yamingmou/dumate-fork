@@ -1,6 +1,6 @@
 {
   "name": "dumate-fork",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "给百度搭子（DuMate）补上「任务分支」——调产品自己的接口，不改客户端本体",
   "type": "module",
   "bin": {
@@ -10,7 +10,9 @@
     "bin",
     "src",
     "SKILL.md",
-    "docs"
+    "docs",
+    "scripts",
+    "dist"
   ],
   "engines": {
     "node": ">=18"
@@ -34,6 +36,7 @@
     "electron"
   ],
   "scripts": {
-    "check": "node scripts/check-sensitive.mjs"
+    "check": "node scripts/check-sensitive.mjs",
+    "build": "node scripts/build-dist.mjs"
   }
 }
