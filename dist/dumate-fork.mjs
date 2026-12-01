@@ -9,7 +9,7 @@
  *   curl -fsSL https://raw.githubusercontent.com/yamingmou/dumate-fork/main/dist/dumate-fork.mjs -o dumate-fork.mjs
  *   node dumate-fork.mjs doctor
  */
-const __VERSION__ = '0.5.0';
+const __VERSION__ = '0.5.1';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -60,21 +60,53 @@ function findAccountDirs() {
 }
 
 /** 从文本里取最后一个匹配 */
-function pickLast(text, re) {
-  const all = [...text.matchAll(re)];
-  return all.length ? all[all.length - 1][1] : null;
-}
+/**
+ * 流式扫描日志，对每组正则取「最后一次匹配」。
+ *
+ * 为什么不用「只读尾部」：日志行出现的位置跟文件大小无关 ——
+ * 只在启动时写一次的、或者很久没用之后才写的，都可能被推到大文件前半部分。
+ * 按固定字节数读尾部，等于赌它刚好在后面，赌输就报错。
+ *
+ * 分块读避免把几十 MB 的文件整个吃进内存。
+ */
+function scanLogForPatterns(file, patterns) {
+  const CHUNK = 1 << 20; // 1MB
+  const last = {};
+  const carryBy = patterns.map(() => '');
 
-/** 读文件尾部（大文件不全读） */
-function readTail(file, bytes = 800000) {
-  const stat = fs.statSync(file);
-  const start = Math.max(0, stat.size - bytes);
   const fd = fs.openSync(file, 'r');
   try {
-    const len = stat.size - start;
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, start);
-    return buf.toString('utf8');
+    const size = fs.fstatSync(fd).size;
+    let pos = 0;
+    const buf = Buffer.alloc(CHUNK);
+
+    const consume = (chunkText, flushTail) => {
+      const lines = chunkText.split('\n');
+      const tailLine = flushTail ? null : lines.pop() ?? '';
+      const scan = flushTail ? lines.concat(chunkText && !chunkText.endsWith('\n') ? [chunkText] : []) : lines;
+      for (const line of scan) {
+        patterns.forEach(({ key, re }, i) => {
+          re.lastIndex = 0;
+          let m;
+          while ((m = re.exec(line)) !== null) {
+            last[key] = m[1];
+          }
+        });
+      }
+      return tailLine;
+    };
+
+    let carry = '';
+    while (pos < size) {
+      const n = fs.readSync(fd, buf, 0, Math.min(CHUNK, size - pos), pos);
+      if (n <= 0) break;
+      pos += n;
+      const text = carry + buf.toString('utf8', 0, n);
+      carry = consume(text, false);
+    }
+    if (carry) consume(carry, true);
+
+    return last;
   } finally {
     fs.closeSync(fd);
   }
@@ -149,13 +181,21 @@ async function discoverRuntime(accountDir) {
     );
   }
 
-  const tail = readTail(mainLog);
+  // 一次扫描取全部字段。用流式而不是读尾部 ——
+  // 这些行出现的位置取决于「上次发消息是什么时候」，可能是几十 MB 文件的前半段。
+  const found = scanLogForPatterns(mainLog, [
+    { key: 'credential', re: /X-Dumate-Inapp-Key:\[([a-f0-9]{64})\]/g },
+    { key: 'workspaceId', re: /path=\/w\/(ws_[a-z0-9]+)\//g },
+    { key: 'directory', re: /X-Opencode-Directory:\[([^\]]+)\]/g },
+    { key: 'accountId', re: /X-Dumate-Account-Id:\[([^\]]+)\]/g },
+    { key: 'deviceId', re: /X-Dumate-Device-Id:\[([^\]]+)\]/g },
+  ]);
 
-  const credential = pickLast(tail, /X-Dumate-Inapp-Key:\[([a-f0-9]{64})\]/g);
-  const workspaceId = pickLast(tail, /path=\/w\/(ws_[a-z0-9]+)\//g);
-  const directory = pickLast(tail, /X-Opencode-Directory:\[([^\]]+)\]/g);
-  const accountId = pickLast(tail, /X-Dumate-Account-Id:\[([^\]]+)\]/g);
-  const deviceId = pickLast(tail, /X-Dumate-Device-Id:\[([^\]]+)\]/g);
+  const credential = found.credential ?? null;
+  const workspaceId = found.workspaceId ?? null;
+  const directory = found.directory ?? null;
+  const accountId = found.accountId ?? null;
+  const deviceId = found.deviceId ?? null;
 
   if (!credential) {
     throw new Error(
