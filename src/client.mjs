@@ -22,7 +22,21 @@ const APP_DIR = 'qianfan-desktop-app';
  *   Linux   ~/.config/<name>
  */
 function supportRoot() {
-  return path.join(os.homedir(), 'Library', 'Application Support', APP_DIR);
+  const home = os.homedir();
+  switch (process.platform) {
+    case 'darwin':
+      return path.join(home, 'Library', 'Application Support', APP_DIR);
+    case 'win32':
+      return path.join(
+        process.env.APPDATA || path.join(home, 'AppData', 'Roaming'),
+        APP_DIR
+      );
+    default:
+      return path.join(
+        process.env.XDG_CONFIG_HOME || path.join(home, '.config'),
+        APP_DIR
+      );
+  }
 }
 
 const SUPPORT = supportRoot();

@@ -405,7 +405,7 @@ const main = async () => {
       return cmdFork(positional[0], opts);
     case '--version':
     case '-v':
-      console.log('dumate-fork 0.2.0');
+      console.log('dumate-fork 0.2.1');
       return;
     default:
       console.log(`
