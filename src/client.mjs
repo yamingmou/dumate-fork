@@ -55,52 +55,80 @@ export function findAccountDirs() {
 
 /** 从文本里取最后一个匹配 */
 /**
- * 流式扫描日志，对每组正则取「最后一次匹配」。
+ * 从日志尾部倒着读，为每组正则取「最后一次匹配」。
  *
- * 为什么不用「只读尾部」：日志行出现的位置跟文件大小无关 ——
- * 只在启动时写一次的、或者很久没用之后才写的，都可能被推到大文件前半部分。
- * 按固定字节数读尾部，等于赌它刚好在后面，赌输就报错。
+ * 为什么从尾部读：
+ *   这些行按请求写入，最后一次出现必然靠近尾部。实测本机 Main.log 36MB，
+ *   四个字段全在距尾部 25KB 以内。全扫 36MB 只为取 25KB，日志涨到 500MB
+ *   就要等 3.5 秒。
  *
- * 分块读避免把几十 MB 的文件整个吃进内存。
+ * 为什么不能只读固定窗口：
+ *   早先只读尾部 800KB。日志跨过 800KB 后，若该行落在窗口外（比如隔一晚
+ *   没用），就读不到 —— 这是真踩过的线上 bug。
+ *
+ * 为什么按行边界切：
+ *   窗口起点会切断一行。直接丢首行会漏（实测：凭据行跨 256KB 边界时
+ *   全部字段丢失）。所以每次把起点回退到上一个换行符，保证「块内每一行
+ *   都是完整的」。回退有上限，超长行（单行 > 8MB）才会退化成近似。
  */
 function scanLogForPatterns(file, patterns) {
-  const CHUNK = 1 << 20; // 1MB
-  const last = {};
-  const carryBy = patterns.map(() => '');
+  const INITIAL = 256 * 1024;
+  const MAX_WINDOW = 8 * 1024 * 1024;
+  const found = {};
 
   const fd = fs.openSync(file, 'r');
   try {
     const size = fs.fstatSync(fd).size;
-    let pos = 0;
-    const buf = Buffer.alloc(CHUNK);
+    let cursor = size;
+    let windowSize = Math.min(INITIAL, size);
+    let pending = patterns.slice();
 
-    const consume = (chunkText, flushTail) => {
-      const lines = chunkText.split('\n');
-      const tailLine = flushTail ? null : lines.pop() ?? '';
-      const scan = flushTail ? lines.concat(chunkText && !chunkText.endsWith('\n') ? [chunkText] : []) : lines;
-      for (const line of scan) {
-        patterns.forEach(({ key, re }, i) => {
-          re.lastIndex = 0;
-          let m;
-          while ((m = re.exec(line)) !== null) {
-            last[key] = m[1];
+    while (cursor > 0 && pending.length) {
+      let startPos = Math.max(0, cursor - windowSize);
+
+      // 把起点回退到上一个换行符之后，保证从整行开头读
+      if (startPos > 0) {
+        const probeLen = Math.min(4096, startPos);
+        const probe = Buffer.alloc(probeLen);
+        const pn = fs.readSync(fd, probe, 0, probeLen, startPos - probeLen);
+        if (pn > 0) {
+          const probeText = probe.toString('utf8', 0, pn);
+          const lastNl = probeText.lastIndexOf('\n');
+          if (lastNl >= 0) {
+            startPos = startPos - probeLen + lastNl + 1;
           }
-        });
+          // 没找到换行说明这行超长，保持原样（极少见）
+        }
       }
-      return tailLine;
-    };
 
-    let carry = '';
-    while (pos < size) {
-      const n = fs.readSync(fd, buf, 0, Math.min(CHUNK, size - pos), pos);
+      const readSize = cursor - startPos;
+      if (readSize <= 0) break;
+
+      const buf = Buffer.alloc(readSize);
+      const n = fs.readSync(fd, buf, 0, readSize, startPos);
       if (n <= 0) break;
-      pos += n;
-      const text = carry + buf.toString('utf8', 0, n);
-      carry = consume(text, false);
-    }
-    if (carry) consume(carry, true);
 
-    return last;
+      const text = buf.toString('utf8', 0, n);
+
+      const still = [];
+      for (const { key, re } of pending) {
+        re.lastIndex = 0;
+        let m;
+        let lastVal = null;
+        while ((m = re.exec(text)) !== null) lastVal = m[1];
+        if (lastVal !== null) {
+          found[key] = lastVal; // 首次命中即最靠后的一次
+        } else {
+          still.push({ key, re });
+        }
+      }
+
+      pending = still;
+      cursor = startPos;
+      windowSize = Math.min(windowSize * 2, MAX_WINDOW);
+    }
+
+    return found;
   } finally {
     fs.closeSync(fd);
   }

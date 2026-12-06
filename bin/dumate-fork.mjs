@@ -191,12 +191,16 @@ async function cmdDoctor() {
   console.log(C.green(`${list.length} 个`));
   console.log();
 
-  const self = process.argv[1];
+  // 优先显示启动器（用户实际该敲的那个，自带运行时），没有才退回 node + .mjs
+  const launcher = path.join(HERE, 'dumate-fork');
+  const useLauncher = fs.existsSync(launcher);
+  const self = useLauncher ? launcher : process.argv[1];
+  const prefix = useLauncher ? '' : 'node ';
   console.log(C.green('一切正常。'));
   console.log();
   console.log(C.bold('下一步'));
-  console.log('  ' + C.cyan(`node ${self} list`));
-  console.log('  ' + C.cyan(`node ${self} fork <会话id>`));
+  console.log('  ' + C.cyan(`${prefix}${self} list`));
+  console.log('  ' + C.cyan(`${prefix}${self} fork <会话id>`));
   console.log();
   console.log(C.dim('（上面两条可以直接复制；装在别处就用实际路径）'));
 }
