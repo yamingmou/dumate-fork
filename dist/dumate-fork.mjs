@@ -9,7 +9,7 @@
  *   curl -fsSL https://raw.githubusercontent.com/yamingmou/dumate-fork/main/dist/dumate-fork.mjs -o dumate-fork.mjs
  *   node dumate-fork.mjs doctor
  */
-const __VERSION__ = '0.5.2';
+const __VERSION__ = '0.5.3';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
